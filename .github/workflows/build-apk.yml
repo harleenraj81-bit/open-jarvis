@@ -16,11 +16,35 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Configure Gradle Properties & Wrapper
+      - name: Configure Gradle Properties, Material & Wrapper
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           touch gradle.properties
           grep -q "android.useAndroidX=" gradle.properties || echo "android.useAndroidX=true" >> gradle.properties
+
+          APP_GRADLE=$(find app -maxdepth 1 -name "build.gradle*" | head -n 1)
+          if [ -n "$APP_GRADLE" ] && ! grep -q "com.google.android.material:material" "$APP_GRADLE"; then
+            python3 - <<'PY'
+from pathlib import Path
+import re
+
+p = Path("app/build.gradle")
+if not p.exists():
+    p = Path("app/build.gradle.kts")
+if p.exists():
+    txt = p.read_text()
+    if "com.google.android.material:material" not in txt:
+        if p.suffix == ".kts":
+            dep = '    implementation("com.google.android.material:material:1.12.0")\n'
+        else:
+            dep = "    implementation 'com.google.android.material:material:1.12.0'\n"
+        txt, n = re.subn(r'(dependencies\s*\{\s*\n)', r'\1' + dep, txt, count=1)
+        if n == 0:
+            txt += "\ndependencies {\n" + dep + "}\n"
+        p.write_text(txt)
+PY
+          fi
+
           GRADLE_VER="8.7"
           curl -fsSL "https://services.gradle.org/distributions/gradle-${GRADLE_VER}-bin.zip" -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /tmp/gradle
